@@ -52,5 +52,8 @@ interface PlayerController {
     /** Запомнить текущую скорость для канала видео (SPEC 6.4). */
     fun rememberSpeedForChannel()
 
+    /** Сразу остановить воспроизведение и отпустить декодеры при выходе: итоговый release() тогда не виснет. */
+    fun stopForExit()
+
     fun release()
 }

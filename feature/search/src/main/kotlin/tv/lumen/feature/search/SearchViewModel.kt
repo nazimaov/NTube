@@ -7,6 +7,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import tv.lumen.core.datastore.MyArtist
+import tv.lumen.core.datastore.MusicTaste
+import tv.lumen.core.datastore.MyArtists
 import tv.lumen.core.datastore.SettingsRepository
 import tv.lumen.core.model.ChannelSummary
 import tv.lumen.core.model.Page
@@ -30,6 +33,8 @@ import tv.lumen.core.model.Video
 import tv.lumen.core.model.SearchItem
 import tv.lumen.core.model.getOrNull
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlin.random.Random
 import tv.lumen.data.library.ContentFilter
 import tv.lumen.data.library.LibraryRepository
 import tv.lumen.data.library.VideoActions
@@ -136,9 +141,11 @@ sealed interface MusicChartsState {
 @HiltViewModel
 class MusicViewModel @Inject constructor(
     youtube: YouTubeRepository,
-    library: LibraryRepository,
+    private val library: LibraryRepository,
     private val contentFilter: ContentFilter,
     settings: SettingsRepository,
+    private val myArtists: MyArtists,
+    private val taste: MusicTaste,
 ) : BaseSearchViewModel(youtube, library, contentFilter, SearchFilter.MUSIC_SONGS) {
 
     private val _charts = MutableStateFlow<MusicChartsState>(MusicChartsState.Loading)
@@ -169,15 +176,11 @@ class MusicViewModel @Inject constructor(
         state.copy(items = rules.videos(state.items).filter { !it.isLive && !it.isShort && (mood?.anyLength == true || it.durationSec in 90..900) })
     }.stateIn(viewModelScope, SharingStarted.Eagerly, PagedState())
 
-    private val _artists = MutableStateFlow<List<ChannelSummary>>(emptyList())
-
-    /** Исполнители выбранного языка (круглые аватары). */
-    val artists: StateFlow<List<ChannelSummary>> = _artists.asStateFlow()
-    private val artistCache = HashMap<MusicLang, List<ChannelSummary>>()
+    /** Исполнители, которых добавил человек (круглые аватары). */
+    val artists: StateFlow<List<MyArtist>> = myArtists.artists
 
     init {
         loadCharts()
-        viewModelScope.launch { lang.collect { loadArtists(it) } }
         viewModelScope.launch { combine(_mood, lang) { m, l -> m to l }.collect { (m, l) -> showMood(m, l) } }
     }
 
@@ -194,13 +197,26 @@ class MusicViewModel @Inject constructor(
         moodPager = null
         if (mood == null) return
         focusMemory.reset()
-        val query = mood.terms.getValue(lang)
+        val base = mood.terms.getValue(lang)
+        val year = java.time.Year.now().value
+        val fresh = when (lang) { MusicLang.RU -> "новинки"; MusicLang.TR, MusicLang.AZ -> "yeni"; MusicLang.EN -> "new" }
+        // Первая страница — несколько запросов с годом и словом «новинки» разом, а не одно «самое популярное за всё время»;
+        // следующие страницы — продолжение запроса с годом
+        val main = "$base $year"
+        val variants = listOf(main, "$base $fresh", "$base ${year - 1}")
         val p = Pager<Video>(viewModelScope, { it.id }) { token ->
-            when (val r = youtube.search(query, SearchFilter.VIDEOS, token)) {
-                is AppResult.Success -> AppResult.Success(
-                    Page(r.value.items.filterIsInstance<SearchItem.VideoItem>().map { it.video }, r.value.next),
-                )
-                is AppResult.Failure -> r
+            if (token != null) {
+                when (val r = youtube.search(main, SearchFilter.VIDEOS, token)) {
+                    is AppResult.Success -> AppResult.Success(Page(freshOrder(r.value.items.filterIsInstance<SearchItem.VideoItem>().map { it.video }), r.value.next))
+                    is AppResult.Failure -> r
+                }
+            } else {
+                val results = coroutineScope { variants.map { q -> async { youtube.search(q, SearchFilter.VIDEOS, null) } }.awaitAll() }
+                val first = results.firstOrNull() as? AppResult.Success
+                val videos = results.filterIsInstance<AppResult.Success<Page<SearchItem>>>()
+                    .flatMap { it.value.items.filterIsInstance<SearchItem.VideoItem>().map { v -> v.video } }
+                if (first == null && videos.isEmpty()) (results.first { it is AppResult.Failure } as AppResult.Failure)
+                else AppResult.Success(Page(freshOrder(videos.distinctBy { it.id }), first?.value?.next))
             }
         }
         moodPager = p
@@ -208,35 +224,146 @@ class MusicViewModel @Inject constructor(
         p.refresh()
     }
 
+    /**
+     * Порядок песен настроения: свежее выше, но не только вчерашнее — выпуски старше трёх лет отсеиваются,
+     * внутри остального выше то, что и новее, и слушают; случайная добавка делает порядок каждый раз другим.
+     */
+    private fun freshOrder(videos: List<Video>): List<Video> {
+        val now = java.time.Instant.now()
+        fun score(v: Video): Double {
+            val ageDays = v.publishedAt?.let { java.time.Duration.between(it, now).toDays().toDouble() }?.coerceAtLeast(0.0) ?: 365.0
+            val views = kotlin.math.ln((v.viewCount.coerceAtLeast(0) + 10).toDouble())
+            return views / (1.0 + ageDays / 365.0) + Random.nextDouble() * 2.5
+        }
+        return videos.filter { v -> v.publishedAt?.let { java.time.Duration.between(it, now).toDays() <= 3 * 365 } != false }
+            .sortedByDescending(::score)
+    }
+
     fun loadMoreMood() = moodPager?.loadMore()
 
     fun retryMood() = showMood(_mood.value, lang.value)
 
-    private suspend fun loadArtists(lang: MusicLang) {
-        artistCache[lang]?.let { _artists.value = it; return }
-        _artists.value = emptyList()
-        val found = coroutineScope {
-            MusicBrowse.artists.getValue(lang).map { name ->
-                async {
-                    val r = youtube.search(name, SearchFilter.CHANNELS, null) as? AppResult.Success
-                    r?.value?.items?.filterIsInstance<SearchItem.ChannelItem>()?.map { it.channel }?.firstOrNull()
-                }
-            }.awaitAll().filterNotNull().distinctBy { it.id }
-        }
-        if (found.isNotEmpty()) artistCache[lang] = found
-        _artists.value = found
+    /** Подсказки в окне добавления артиста: каналы, найденные по введённому имени (до 3). */
+    suspend fun findArtists(name: String): List<ChannelSummary> {
+        val r = youtube.search(name, SearchFilter.CHANNELS, null) as? AppResult.Success ?: return emptyList()
+        return r.value.items.filterIsInstance<SearchItem.ChannelItem>().map { it.channel }.take(3)
     }
 
+    fun addArtist(artist: MyArtist) {
+        viewModelScope.launch { myArtists.add(artist) }
+    }
+
+    fun removeArtist(artist: MyArtist) {
+        viewModelScope.launch { myArtists.remove(artist) }
+    }
+
+    /** Артист без найденного канала: ищем его имя среди исполнителей «Музыки». */
+    fun searchArtistByName(name: String) {
+        setFilter(SearchFilter.MUSIC_ARTISTS)
+        submit(name)
+    }
+
+    private var recsLoadedAt = 0L
+
+    /** Заходим в «Музыку» снова: если рекомендации старше двух минут, собираем новые — каждый раз немного другие. */
+    fun refreshRecsIfStale() {
+        if (System.currentTimeMillis() - recsLoadedAt > RECS_TTL_MS && _charts.value !is MusicChartsState.Loading) loadCharts()
+    }
+
+    /** Засчитать включение песни из «Музыки»: понравившиеся исполнители остаются в рекомендациях. */
+    fun recordPlay(video: Video) {
+        val name = video.channelName ?: return
+        viewModelScope.launch { taste.record(video.channelId ?: name, cleanArtist(name)) }
+    }
+
+    /**
+     * Рекомендации, как в YouTube Music: песни исполнителей, которых добавил человек, и тех, чьи песни он слушает
+     * (частые остаются всегда, остальные выбираются случайно), плюс немного нового по настроению. Пока вкуса нет —
+     * хорошая музыка региона вперемешку. Порядок каждый раз другой.
+     */
     fun loadCharts() {
         _charts.value = MusicChartsState.Loading
         viewModelScope.launch {
-            val started = System.currentTimeMillis()
-            val r = youtube.musicTrending()
-            android.util.Log.i("Lumen", "Музыка в тренде: ${System.currentTimeMillis() - started} мс")
-            _charts.value = when (r) {
-                is AppResult.Success -> MusicChartsState.Content(r.value)
+            val language = lang.value
+            val seeds = pickSeeds()
+            // Песен от исполнителя: от 4 до 14 в зависимости от веса; плюс немного нового по настроению
+            val queries = ArrayList<Pair<String, Int>>()
+            seeds.forEach { queries += it.name to (4 + it.weight.toInt()).coerceAtMost(14) }
+            MusicBrowse.moods.shuffled().take(if (seeds.isEmpty()) 3 else 1).forEach { queries += it.terms.getValue(language) to 8 }
+            val groups = coroutineScope {
+                queries.map { (q, count) ->
+                    async {
+                        val r = youtube.search(q, SearchFilter.MUSIC_SONGS, null) as? AppResult.Success
+                        r?.value?.items?.filterIsInstance<SearchItem.VideoItem>()?.map { it.video }
+                            ?.filter { !it.isLive && !it.isShort && it.durationSec in 90..900 }
+                            ?.shuffled()?.take(count).orEmpty()
+                    }
+                }.awaitAll()
+            }.toMutableList()
+            // Без вкуса или если поиск не дал песен — региональные хиты вперемешку
+            if (seeds.isEmpty() || groups.all { it.isEmpty() }) {
+                (youtube.musicTrending() as? AppResult.Success)?.value?.let { groups += it.shuffled().take(24) }
+            }
+            val mixed = interleave(groups).distinctBy { it.id }.take(60)
+            recsLoadedAt = System.currentTimeMillis()
+            _charts.value = if (mixed.isNotEmpty()) MusicChartsState.Content(mixed)
+            else when (val r = youtube.musicTrending()) {
+                is AppResult.Success -> MusicChartsState.Content(r.value.shuffled())
                 is AppResult.Failure -> MusicChartsState.Error(r.error)
             }
         }
+    }
+
+    /** Исполнитель для рекомендаций и сколько песен брать: чем выше вес, тем чаще он выбирается и тем больше песен. */
+    private data class Seed(val name: String, val weight: Float)
+
+    /**
+     * Исполнители выбираются случайно, но с учётом веса: любимые (много слушал, лайкал) попадают почти всегда и дают
+     * больше песен, редко слушаемые — реже, а с отрицательным весом (дизлайки) не попадают вовсе.
+     */
+    private suspend fun pickSeeds(): List<Seed> {
+        val now = System.currentTimeMillis()
+        val weights = HashMap<String, Pair<String, Float>>()
+        taste.entries.value.forEach { weights[it.key] = it.name to it.weight(now) }
+        // Каналы вида «… - Topic» и VEVO из истории — слабый, но заметный сигнал (по +0,5 за песню)
+        runCatching { library.history.first() }.getOrDefault(emptyList()).forEach { e ->
+            val name = e.video.channelName ?: return@forEach
+            if (!name.endsWith(" - Topic") && !name.endsWith("VEVO", ignoreCase = true)) return@forEach
+            val key = e.video.channelId ?: name
+            val old = weights[key]
+            weights[key] = cleanArtist(name) to ((old?.second ?: 0f) + 0.5f)
+        }
+        // Добавленные вручную артисты — постоянный интерес: вес не ниже 3
+        myArtists.artists.value.forEach { a ->
+            val key = a.channelId ?: a.name
+            val old = weights[key]
+            weights[key] = a.name to maxOf(old?.second ?: 0f, 3f)
+        }
+        val pool = weights.values.filter { it.second > 0.3f }.map { Seed(it.first, it.second) }.toMutableList()
+        val picked = ArrayList<Seed>()
+        // Выбор без возврата, вероятность пропорциональна весу
+        while (picked.size < 6 && pool.isNotEmpty()) {
+            var r = Random.nextFloat() * pool.sumOf { it.weight.toDouble() }.toFloat()
+            val chosen = pool.firstOrNull { r -= it.weight; r <= 0f } ?: pool.last()
+            pool.remove(chosen)
+            picked += chosen
+        }
+        return picked
+    }
+
+    private fun cleanArtist(channelName: String) = channelName.removeSuffix(" - Topic").removeSuffix("VEVO").trim()
+
+    private fun <T> interleave(lists: List<List<T>>): List<T> {
+        val out = ArrayList<T>()
+        var i = 0
+        while (lists.any { i < it.size }) {
+            lists.shuffled().forEach { if (i < it.size) out += it[i] }
+            i++
+        }
+        return out
+    }
+
+    private companion object {
+        const val RECS_TTL_MS = 2 * 60 * 1000L
     }
 }

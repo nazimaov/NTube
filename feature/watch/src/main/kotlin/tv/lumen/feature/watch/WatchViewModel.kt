@@ -56,6 +56,7 @@ class WatchViewModel @Inject constructor(
     private val profiles: ProfileRepository,
     private val youtube: YouTubeRepository,
     private val library: LibraryRepository,
+    private val musicTaste: tv.lumen.core.datastore.MusicTaste,
     private val accountActions: AccountActions,
     private val watchReporter: tv.lumen.data.account.WatchReporter,
     @ApplicationScope private val appScope: CoroutineScope,
@@ -151,9 +152,23 @@ class WatchViewModel @Inject constructor(
         val before = reaction.value
         val next = if (before == value) null else value
         viewModelScope.launch { profiles.setReaction(id, next) }
+        rememberTaste(before, next)
         // Со входом отметка уходит и в аккаунт YouTube; не зависит от экрана, поэтому в общем scope.
         // Если не удалось, локальная отметка остаётся: она нужна и без аккаунта.
         appScope.launch { accountActions.react(id, before, next) }
+    }
+
+    /** Лайк и дизлайк меняют вкус в музыке: чем больше нравится исполнитель, тем чаще он в рекомендациях «Музыки». */
+    private fun rememberTaste(before: Reaction?, next: Reaction?) {
+        val video = controller.state.value.details?.video ?: return
+        val name = video.channelName ?: return
+        val key = video.channelId ?: name
+        val musical = name.endsWith(" - Topic") || name.endsWith("VEVO", ignoreCase = true)
+        val clean = name.removeSuffix(" - Topic").removeSuffix("VEVO").trim()
+        appScope.launch {
+            before?.let { musicTaste.undoReact(key, wasLike = it == Reaction.LIKE) }
+            next?.let { musicTaste.react(key, clean, like = it == Reaction.LIKE, looksMusical = musical) }
+        }
     }
 
     private var commentsPager: Pager<Comment>? = null

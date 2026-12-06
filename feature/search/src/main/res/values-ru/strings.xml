@@ -8,7 +8,7 @@
     <string name="search_filter_channels">Каналы</string>
     <string name="search_filter_playlists">Плейлисты</string>
     <string name="music_hint">Поиск в YouTube Music</string>
-    <string name="music_charts">Музыка в тренде</string>
+    <string name="music_charts">Рекомендации</string>
     <string name="music_filter_songs">Песни</string>
     <string name="music_filter_videos">Клипы</string>
     <string name="music_filter_albums">Альбомы</string>
@@ -25,4 +25,8 @@
     <string name="mood_hiphop">Хип-хоп</string>
     <string name="mood_electronic">Электроника</string>
     <string name="mood_classical">Классика</string>
+    <string name="music_artist_add">Добавить артиста</string>
+    <string name="music_artist_hint">Имя артиста</string>
+    <string name="music_artist_add_typed">Добавить «%1$s»</string>
+    <string name="music_artist_remove_hint">Удерживайте ОК на артисте, чтобы убрать его</string>
 </resources>

@@ -85,6 +85,7 @@ import tv.lumen.feature.settings.SettingsRoute
 import tv.lumen.feature.watch.WatchRoute
 
 /** Корневой UI: боковое меню tv-material, свёрнутое до иконок, и NavHost с разделами. */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun LumenApp(
     pendingVideoId: String? = null,
@@ -107,6 +108,7 @@ fun LumenApp(
     var drawerHasFocus by remember { mutableStateOf(false) }
     var showExitDialog by remember { mutableStateOf(false) }
     val drawerFocus = remember { TopLevelDestination.entries.associateWith { FocusRequester() } }
+    val contentFocus = remember { FocusRequester() }
 
     fun openVideo(id: String, playlistId: String? = null, audioOnly: Boolean = false) =
         navController.navigate(Watch(videoId = id, playlistId = playlistId, audioOnly = audioOnly))
@@ -146,7 +148,17 @@ fun LumenApp(
             },
     ) {
         // Экран начинается правее узкой панели меню (80 dp) и не двигается, когда меню раскрывается
-        Box(Modifier.fillMaxSize().padding(start = if (isWatching) 0.dp else ClosedDrawerWidth)) {
+        // Уходя из экрана в боковое меню, запоминаем, где был фокус; стрелка вправо из меню возвращает его туда же
+        // (без этого фокус встаёт на ближайшее к меню, например на ряд выше). Только по стрелке: при выборе
+        // раздела экран сам решает, куда поставить фокус.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(start = if (isWatching) 0.dp else ClosedDrawerWidth)
+                .focusRequester(contentFocus)
+                .focusProperties { exit = { runCatching { contentFocus.saveFocusedChild() }; FocusRequester.Default } }
+                .focusGroup(),
+        ) {
             // Без анимации переходов: стандартное затухание на ТВ накладывает экраны друг на друга и мерцает
             NavHost(
                 navController = navController,
@@ -218,6 +230,7 @@ fun LumenApp(
                 updatePending = updatePending,
                 focusRequesters = drawerFocus,
                 onFocusChanged = { drawerHasFocus = it },
+                onRestoreContent = { runCatching { contentFocus.restoreFocusedChild() }.getOrDefault(false) },
                 onOpen = { navController.navigateToTopLevel(it) },
             )
         }
@@ -258,7 +271,9 @@ private fun NavDestination?.isOn(item: TopLevelDestination): Boolean =
 
 private fun NavHostController.navigateToTopLevel(item: TopLevelDestination) {
     // Нажатие на пункт, где мы уже находимся (или внутри его подэкрана), возвращает его в начальное состояние
-    val here = currentDestination.isOn(item)
+    // Канал, плейлист и страницы настроек — подэкраны: из них пункт меню тоже открывается заново,
+    // иначе восстановилось бы сохранённое состояние раздела вместе с этим подэкраном
+    val here = currentDestination.isOn(item) || TopLevelDestination.entries.none { currentDestination.isOn(it) }
     navigate(item.route) {
         popUpTo(graph.findStartDestination().id) {
             saveState = !here
@@ -286,6 +301,7 @@ private fun SideMenu(
     updatePending: Boolean,
     focusRequesters: Map<TopLevelDestination, FocusRequester>,
     onFocusChanged: (Boolean) -> Unit,
+    onRestoreContent: () -> Boolean,
     onOpen: (TopLevelDestination) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -300,6 +316,10 @@ private fun SideMenu(
             .onFocusChanged {
                 expanded = it.hasFocus
                 onFocusChanged(it.hasFocus)
+            }
+            .onPreviewKeyEvent { e ->
+                // Вправо из меню — вернуть фокус туда, где он был на экране
+                e.key == Key.DirectionRight && e.type == KeyEventType.KeyDown && onRestoreContent()
             }
             .focusProperties {
                 onEnter = { current?.let { runCatching { focusRequesters.getValue(it).requestFocus() } } }

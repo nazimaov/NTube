@@ -38,22 +38,6 @@ object MusicBrowse {
         Mood("classical", R.string.mood_classical, c(0xFF8C6D46), c(0xFF40301D), terms("классическая музыка", "klasik müzik", "klassik musiqi", "classical music")),
     )
 
-    /** Известные исполнители для круглых аватаров; каналы ищутся по имени, не найденные пропускаются. */
-    val artists: Map<MusicLang, List<String>> = mapOf(
-        MusicLang.RU to listOf(
-            "Баста", "Макс Корж", "Мот", "Zivert", "Скриптонит", "Монеточка", "Miyagi", "Полина Гагарина", "Егор Крид", "Тима Белорусских",
-        ),
-        MusicLang.TR to listOf(
-            "Tarkan", "Sezen Aksu", "Mabel Matiz", "Hadise", "Murat Boz", "Ezhel", "Kenan Doğulu", "Sıla", "Gökhan Türkmen", "Simge",
-        ),
-        MusicLang.AZ to listOf(
-            "Röya", "Aygün Kazımova", "Brilliant Dadaşova", "Nigar Camal", "Faiq Ağayev", "Eldar Qasımov", "Emin Ağalarov", "Samir Cavadzadə",
-        ),
-        MusicLang.EN to listOf(
-            "Taylor Swift", "The Weeknd", "Dua Lipa", "Ed Sheeran", "Billie Eilish", "Bruno Mars", "Drake", "Adele", "Coldplay", "Imagine Dragons",
-        ),
-    )
-
     /**
      * Язык музыки «Авто»: по стране контента из настроек, а пока страна не выбрана
      * (человек впервые запустил приложение) — по языку интерфейса.

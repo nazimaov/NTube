@@ -62,13 +62,15 @@ class DaoTest {
     }
 
     @Test
-    fun продолжить_просмотр_только_5_95_процентов() = runTest {
+    fun продолжить_просмотр_только_5_95_процентов_и_длиннее_10_минут() = runTest {
         P = profile("A")
         val h = db.history()
-        h.upsert(watched("start", 1_000, 100_000, 1))
-        h.upsert(watched("middle", 50_000, 100_000, 2))
-        h.upsert(watched("edge", 5_000, 100_000, 3))
-        h.upsert(watched("done", 99_000, 100_000, 4))
+        val total = 3_600_000L
+        h.upsert(watched("start", total / 100, total, 1))
+        h.upsert(watched("middle", total / 2, total, 2))
+        h.upsert(watched("edge", total / 20, total, 3))
+        h.upsert(watched("done", total * 99 / 100, total, 4))
+        h.upsert(watched("song", 100_000, 200_000, 5)) // песня 3:20: в «Продолжить» не попадает
         assertEquals(listOf("edge", "middle"), h.observeInProgress(P, 10).first().map { it.videoId })
     }
 

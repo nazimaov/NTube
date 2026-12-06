@@ -551,6 +551,14 @@ internal class ExoPlayerController(
         }
     }
 
+    override fun stopForExit() {
+        savePosition() // позиция читается до остановки
+        tickerJob?.cancel()
+        exo.pause()
+        exo.clearVideoSurface()
+        exo.stop() // декодеры освобождаются в фоновом потоке плеера, пока идёт анимация выхода
+    }
+
     override fun release() {
         savePosition() // при выходе из плеера (SPEC 5.6)
         loadJob?.cancel()

@@ -70,7 +70,7 @@ interface WatchHistoryDao {
         """
         SELECT * FROM watch_history
         WHERE profile_id = :profileId
-          AND duration_ms > 0 AND position_ms * 100 >= duration_ms * 5 AND position_ms * 100 <= duration_ms * 95
+          AND duration_ms >= 600000 AND position_ms * 100 >= duration_ms * 5 AND position_ms * 100 <= duration_ms * 95
         ORDER BY watched_at DESC LIMIT :limit
         """,
     )

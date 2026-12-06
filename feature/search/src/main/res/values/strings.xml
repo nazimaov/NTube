@@ -8,7 +8,7 @@
     <string name="search_filter_channels">Channels</string>
     <string name="search_filter_playlists">Playlists</string>
     <string name="music_hint">Search YouTube Music</string>
-    <string name="music_charts">Trending music</string>
+    <string name="music_charts">Recommended for you</string>
     <string name="music_filter_songs">Songs</string>
     <string name="music_filter_videos">Music videos</string>
     <string name="music_filter_albums">Albums</string>
@@ -25,4 +25,8 @@
     <string name="mood_hiphop">Hip-hop</string>
     <string name="mood_electronic">Electronic</string>
     <string name="mood_classical">Classical</string>
+    <string name="music_artist_add">Add artist</string>
+    <string name="music_artist_hint">Artist name</string>
+    <string name="music_artist_add_typed">Add “%1$s”</string>
+    <string name="music_artist_remove_hint">Hold OK on an artist to remove them</string>
 </resources>

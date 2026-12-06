@@ -105,11 +105,12 @@ fun MusicRoute(
     var menuFor by remember { mutableStateOf<Video?>(null) }
     val uiLanguage = LocalConfiguration.current.locales[0].language
     LaunchedEffect(uiLanguage) { viewModel.setUiLanguage(uiLanguage) }
+    LaunchedEffect(Unit) { viewModel.refreshRecsIfStale() }
 
-    SearchScreen(viewModel, SearchFilter.music, R.string.music_hint, onOpenVideo, onOpenChannel, onOpenPlaylist, modifier, fieldFirst = false) {
+    SearchScreen(viewModel, SearchFilter.music, R.string.music_hint, onOpenVideo, onOpenChannel, onOpenPlaylist, modifier, fieldFirst = false, onVideoPlayed = viewModel::recordPlay) {
         val header: @Composable () -> Unit = { MusicHeader(viewModel, mood, onOpenChannel) }
         val card: @Composable (Video, Modifier) -> Unit = { video, itemModifier ->
-            VideoCard(video, onClick = { onOpenVideo(video.id) }, onLongClick = { menuFor = video }, progress = progress[video.id], modifier = itemModifier)
+            VideoCard(video, onClick = { viewModel.recordPlay(video); onOpenVideo(video.id) }, onLongClick = { menuFor = video }, progress = progress[video.id], modifier = itemModifier)
         }
         // Одна и та же сетка во всех состояниях: загрузка и ошибка идут под шапкой, шапка не пересоздаётся
         val chosen = mood
@@ -153,7 +154,6 @@ fun MusicRoute(
 /** Шапка «Музыки»: язык, настроения и жанры, исполнители, заголовок списка ниже. */
 @Composable
 private fun MusicHeader(viewModel: MusicViewModel, mood: Mood?, onOpenChannel: (String) -> Unit) {
-    val artists by viewModel.artists.collectAsStateWithLifecycle()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(R.string.music_moods), style = MaterialTheme.typography.titleLarge)
         // Запас по краям: плитка с фокусом увеличивается и получает рамку, ряд иначе её обрезает; сдвиг возвращает выравнивание
@@ -169,18 +169,8 @@ private fun MusicHeader(viewModel: MusicViewModel, mood: Mood?, onOpenChannel: (
                 )
             }
         }
-        if (artists.isNotEmpty()) {
-            Text(stringResource(R.string.music_artists), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                modifier = Modifier.offset(x = (-14).dp).focusRestorer(),
-            ) {
-                items(artists, key = { it.id }) { a ->
-                    ChannelCard(a, onClick = { onOpenChannel(a.id) }, modifier = Modifier.width(132.dp))
-                }
-            }
-        }
+        Text(stringResource(R.string.music_artists), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
+        MusicArtistsRow(viewModel, onOpenChannel)
         Text(
             if (mood == null) stringResource(R.string.music_charts) else stringResource(mood.label),
             style = MaterialTheme.typography.titleLarge,
@@ -227,6 +217,8 @@ private fun SearchScreen(
     modifier: Modifier = Modifier,
     /** Поле поиска получает фокус первым (в «Музыке» фокус на плитках настроений, чтобы не вылезала клавиатура). */
     fieldFirst: Boolean = true,
+    /** Видео из результатов включено (в «Музыке» — запоминаем вкус). */
+    onVideoPlayed: (Video) -> Unit = {},
     idleContent: @Composable () -> Unit = {},
 ) {
     val query by viewModel.query.collectAsStateWithLifecycle()
@@ -302,7 +294,7 @@ private fun SearchScreen(
                         when (item) {
                             is SearchItem.VideoItem -> VideoCard(
                                 item.video,
-                                onClick = { onOpenVideo(item.video.id) },
+                                onClick = { onVideoPlayed(item.video); onOpenVideo(item.video.id) },
                                 onLongClick = { menuFor = item.video },
                                 progress = progress[item.video.id],
                                 modifier = itemModifier,
@@ -346,7 +338,7 @@ private fun SearchMenu(
 }
 
 @Composable
-private fun SearchField(@StringRes hint: Int, value: String, onValueChange: (String) -> Unit, onSearch: () -> Unit, modifier: Modifier) {
+internal fun SearchField(@StringRes hint: Int, value: String, onValueChange: (String) -> Unit, onSearch: () -> Unit, modifier: Modifier) {
     var focused by remember { mutableStateOf(false) }
     val border = if (focused) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.border.copy(alpha = 0.4f)
     Box(

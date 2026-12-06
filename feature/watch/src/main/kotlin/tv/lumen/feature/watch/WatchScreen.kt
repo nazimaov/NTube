@@ -118,7 +118,10 @@ fun WatchRoute(
         onLoadMoreComments = viewModel::loadMoreComments,
         state = state,
         controller = viewModel.controller,
-        onBack = onBack,
+        onBack = {
+            viewModel.controller.stopForExit()
+            onBack()
+        },
         onOpenVideo = { id -> onOpenVideo(id, null, viewModel.controller.state.value.audioOnly) },
         onPlayNext = { id -> onOpenVideo(id, viewModel.playlistId, viewModel.controller.state.value.audioOnly) },
         onOpenChannel = onOpenChannel,
@@ -612,11 +615,11 @@ private fun ControlPanel(
                     active = reaction == Reaction.DISLIKE,
                 )
                 if (!state.isLive) {
-                    // Одна кнопка: по очереди → повтор → вперемешку
+                    // Одна кнопка: по очереди (значок повтора обычным цветом) → повтор (красный) → вперемешку (красный)
                     val order = state.playbackOrder
                     PlayerIconButton(
                         icon = when (order) {
-                            PlaybackOrder.SEQUENTIAL -> LumenIcons.PlaylistPlay
+                            PlaybackOrder.SEQUENTIAL -> LumenIcons.Repeat
                             PlaybackOrder.REPEAT_ONE -> LumenIcons.RepeatOne
                             PlaybackOrder.SHUFFLE -> LumenIcons.Shuffle
                         },
