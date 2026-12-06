@@ -1,0 +1,62 @@
+# N-Tube
+
+YouTube-клиент для Android TV: без рекламы, с пропуском спонсорских вставок и управлением только с пульта.
+A YouTube client for Android TV: no ads, sponsor-segment skipping, full D-pad control.
+
+<p align="center">
+  <img src="docs/brand/ntube_logo.png" alt="N-Tube" width="320">
+</p>
+
+## Скриншоты
+
+| Главная | Музыка | Плеер |
+| --- | --- | --- |
+| ![Главная](docs/screenshots/home.png) | ![Музыка](docs/screenshots/music.png) | ![Плеер](docs/screenshots/player.png) |
+
+## Возможности
+
+- **Без рекламы** и без входа в аккаунт Google: подписки и история хранятся на устройстве.
+- **Главная**: «Продолжить просмотр» (только длинные видео), рекомендации, подписки, тренды.
+- **YouTube Music**: свои артисты (круг с плюсом, удержание ОК убирает), «Рекомендации» по вашим артистам, лайкам и прослушиваниям, «Настроение и жанры» с новыми песнями вашего региона.
+- **Плеер** до 4K: выбор качества и скорости, субтитры, режим «Аудио», повтор и вперемешку, лайк/дизлайк.
+- **SponsorBlock**: пропуск спонсорских вставок. Сбой модов не мешает воспроизведению.
+- **Поиск** с подсказками и голосовым вводом, каналы, плейлисты, история.
+- **Управление только пультом**: у каждого элемента видна рамка фокуса, боковое меню помнит, где вы были.
+- **Самообновление**: приложение само находит новую версию в GitHub Releases и показывает «Что нового».
+- Интерфейс на русском и английском. Без аналитики и телеметрии.
+
+## Установка
+
+1. Скачайте `NTube.apk` из [последнего релиза](https://github.com/nazimaov/NTube/releases/latest).
+2. Скопируйте на телевизор (флешка, `adb install NTube.apk` или приложение-файловый менеджер) и разрешите установку из неизвестных источников.
+3. Запустите N-Tube из списка приложений. Дальше обновления придут сами.
+
+Нужен Android TV, Google TV или приставка на Android 7.0+ (API 24).
+
+## Сборка
+
+```powershell
+./gradlew :app:assembleDebug     # сборка
+./gradlew :app:installDebug      # установка на эмулятор или ТВ
+./gradlew test                   # тесты
+./gradlew lint                   # линт
+```
+
+Kotlin, Jetpack Compose и `androidx.tv.material3`, Media3 (ExoPlayer), Hilt, Room, DataStore. Данные YouTube — через [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor), который используется только в модуле `:data:youtube`.
+
+Подробности: [ТЗ](docs/SPEC.md), [прогресс](docs/PROGRESS.md), [решения](docs/DECISIONS.md), [история версий](docs/releases).
+
+## Лицензия
+
+NewPipeExtractor распространяется под GPLv3, поэтому N-Tube — открытый код под GPLv3.
+Проект не связан с YouTube и Google. Скачивания видео и обхода платного контента здесь нет.
+
+---
+
+## English
+
+N-Tube is an ad-free YouTube client for Android TV built with Kotlin, Jetpack Compose for TV and Media3. It has local subscriptions and history (no Google account needed), SponsorBlock, a YouTube Music section with your own artists and taste-based recommendations, a player with quality/speed/subtitles/audio mode, and self-update from GitHub Releases. Everything works with a remote only.
+
+**Install:** download `NTube.apk` from the [latest release](https://github.com/nazimaov/NTube/releases/latest), sideload it on Android 7.0+ TV, allow unknown sources. **Build:** `./gradlew :app:assembleDebug`.
+
+Licensed under GPLv3 (because of NewPipeExtractor). Not affiliated with YouTube or Google.
