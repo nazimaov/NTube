@@ -61,3 +61,13 @@ interface MenuExtras {
 }
 
 val LocalMenuExtras = staticCompositionLocalOf<MenuExtras?> { null }
+
+/**
+ * «Назад» для панели поверх корневого экрана (например, комментарии в Shorts). Корневые экраны отдают Back
+ * приложению (фокус в меню); пока [handler] задан, Back сначала закрывает панель.
+ */
+class BackOverride {
+    var handler: (() -> Unit)? = null
+}
+
+val LocalBackOverride = staticCompositionLocalOf<BackOverride?> { null }

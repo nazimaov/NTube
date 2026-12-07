@@ -25,4 +25,6 @@
     <string name="menu_explore">Explore</string>
     <string name="menu_kids">Kids</string>
     <string name="menu_library">Library</string>
+    <string name="menu_shorts">Shorts</string>
+    <string name="menu_history">History</string>
 </resources>

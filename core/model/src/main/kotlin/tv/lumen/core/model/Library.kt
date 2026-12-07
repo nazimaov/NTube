@@ -17,9 +17,12 @@ object ResumePolicy {
     const val MIN_FRACTION = 0.05
     const val MAX_FRACTION = 0.95
 
-    /** С какой позиции продолжить: только если просмотрено от 5% до 95% (SPEC 5.6), иначе с начала. */
+    /** Короче 10 минут (песни, клипы) — всегда с начала; то же условие у ряда «Продолжить просмотр». */
+    const val MIN_DURATION_MS = 600_000L
+
+    /** С какой позиции продолжить: видео от 10 минут, просмотрено от 5% до 95% (SPEC 5.6), иначе с начала. */
     fun resumePosition(positionMs: Long, durationMs: Long): Long? {
-        if (durationMs <= 0 || positionMs <= 0) return null
+        if (durationMs < MIN_DURATION_MS || positionMs <= 0) return null
         val fraction = positionMs.toDouble() / durationMs
         return if (fraction in MIN_FRACTION..MAX_FRACTION) positionMs else null
     }

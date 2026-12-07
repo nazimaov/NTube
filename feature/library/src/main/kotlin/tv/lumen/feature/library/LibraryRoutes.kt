@@ -243,12 +243,11 @@ fun LikedRoute(
 
 private enum class LibraryTab(@androidx.annotation.StringRes val label: Int) {
     Subscriptions(R.string.subscriptions_title),
-    History(R.string.history_title),
     Liked(R.string.liked_title),
     Playlists(R.string.playlists_title),
 }
 
-/** «Библиотека»: подписки, история и понравившиеся — как вкладка «Вы» в YouTube. */
+/** «Библиотека»: подписки, понравившиеся и плейлисты. История — отдельный пункт бокового меню. */
 @Composable
 fun LibraryRoute(
     onOpenVideo: (String) -> Unit,
@@ -271,7 +270,6 @@ fun LibraryRoute(
         }
         when (tab) {
             LibraryTab.Subscriptions -> SubscriptionsRoute(onOpenVideo, onOpenChannel)
-            LibraryTab.History -> HistoryRoute(onOpenVideo, onOpenChannel)
             LibraryTab.Liked -> LikedRoute(onOpenVideo, onOpenChannel)
             LibraryTab.Playlists -> PlaylistsRoute(onOpenVideo, onOpenChannel)
         }

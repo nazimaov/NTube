@@ -34,6 +34,27 @@ class PlayerControllerFactory @Inject internal constructor(
             appScope.launch { settings.set { it.copy(playbackOrder = order) } }
         }
 
+    /** Плеер для Shorts: ролик повторяется по кругу, автоперехода к следующему видео нет — листает пользователь. */
+    fun createForShorts(scope: CoroutineScope): PlayerController {
+        val base = fromSettings(settings.current.value)
+        // Вертикальный ролик занимает узкую полосу экрана: больше 720p (1280 по высоте кадра) не нужно,
+        // а на слабых приставках с 4K-экраном это разница между плавно и рывками
+        val maxHeight = (base.maxResolution.takeIf { it > 0 } ?: capabilities.displayHeight.takeIf { it > 0 } ?: SHORTS_MAX_HEIGHT)
+            .coerceAtMost(SHORTS_MAX_HEIGHT)
+        val prefs = base.copy(
+            playbackOrder = tv.lumen.core.model.PlaybackOrder.REPEAT_ONE,
+            autoplayNext = false,
+            maxResolution = maxHeight,
+            // В Shorts нет спонсорских вставок: лишний запрос к SponsorBlock на каждый ролик не нужен
+            sponsorBlockEnabled = false,
+            // Ролики идут с начала: позиция нужна только для истории, писать её каждые 5 с незачем
+            periodicSave = false,
+            shortBuffer = true,
+        )
+        // Порядок Shorts не сохраняется в настройки: обычный плеер остаётся как был
+        return ExoPlayerController(context, scope, repository, sources, StreamSelector(capabilities), prefs, library, appScope, sponsorBlock) { }
+    }
+
     /** Настройки читаются при каждом открытии плеера — изменения действуют без перезапуска (SPEC 9.2). */
     private fun fromSettings(s: Settings) = PlayerPreferences(
         maxResolution = s.maxResolution,
@@ -52,3 +73,5 @@ class PlayerControllerFactory @Inject internal constructor(
         sponsorModes = s.sponsorCategories,
     )
 }
+
+private const val SHORTS_MAX_HEIGHT = 1280

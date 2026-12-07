@@ -59,4 +59,12 @@
     <string name="watch_error_sign_in">This is a video made for kids: YouTube plays such videos in third-party apps only after you sign in. Settings → Account.</string>
     <string name="watch_mode_video">Video</string>
     <string name="watch_mode_audio">Audio</string>
+    <string name="shorts_empty">Could not load Shorts. Check your connection.</string>
+    <string name="shorts_retry">Retry</string>
+    <string name="shorts_loading_more">Loading more…</string>
+    <string name="shorts_channel">Channel</string>
+    <string name="shorts_open_channel">Open channel</string>
+    <string name="shorts_unsubscribe">Unsubscribe</string>
+    <string name="shorts_hint_scroll">▲ ▼ — scroll</string>
+    <string name="shorts_hint_pause">OK — pause</string>
 </resources>

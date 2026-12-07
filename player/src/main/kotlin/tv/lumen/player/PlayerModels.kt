@@ -22,6 +22,10 @@ data class PlayerPreferences(
     val autoplayNext: Boolean = true,
     val playbackOrder: tv.lumen.core.model.PlaybackOrder = tv.lumen.core.model.PlaybackOrder.SEQUENTIAL,
     val sponsorBlockEnabled: Boolean = true,
+    /** Сохранять позицию каждые 5 с во время воспроизведения; иначе — только при паузе и смене видео (Shorts). */
+    val periodicSave: Boolean = true,
+    /** Маленький буфер для коротких роликов: быстрый старт, меньше памяти (Shorts). */
+    val shortBuffer: Boolean = false,
     val sponsorModes: Map<SponsorCategory, SegmentMode> = emptyMap(),
 )
 
@@ -85,6 +89,8 @@ data class PlayerState(
     val nextUp: Video? = null,
     /** По очереди, повтор или вперемешку — кнопка в панели плеера. */
     val playbackOrder: tv.lumen.core.model.PlaybackOrder = tv.lumen.core.model.PlaybackOrder.SEQUENTIAL,
+    /** Показан первый кадр текущего видео: до этого экран может держать обложку (Shorts). */
+    val firstFrameRendered: Boolean = false,
     /** Сегменты SponsorBlock — рисуются на полосе прогресса. */
     val segments: List<Segment> = emptyList(),
     /** Только что пропущенный сегмент: плашка с «Вернуть» на 3 с. */

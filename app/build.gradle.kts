@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.lumen.android.compose)
     alias(libs.plugins.lumen.hilt)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.baselineprofile)
 }
 
 val appName = providers.gradleProperty("lumen.appName").get()
@@ -90,6 +91,10 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
+
+    // Профиль ускорения: готовый машинный код для частых путей (запуск, прокрутка карточек, меню) — плавнее на слабых ТВ
+    implementation(libs.androidx.profileinstaller)
+    baselineProfile(project(":baselineprofile"))
 
     testImplementation(libs.junit)
 }

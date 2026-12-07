@@ -21,6 +21,7 @@ dependencyResolutionManagement {
 rootProject.name = "lumen"
 
 include(":app")
+include(":baselineprofile")
 
 include(":core:model")
 include(":core:common")

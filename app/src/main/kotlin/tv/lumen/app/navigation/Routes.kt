@@ -10,6 +10,8 @@ import kotlinx.serialization.Serializable
 @Serializable data object Explore
 @Serializable data object Kids
 @Serializable data object Library
+@Serializable data object Shorts
+@Serializable data object History
 @Serializable data object Settings
 
 /** Раздел настроек (плитка); [page] — имя SettingsPage. */

@@ -39,6 +39,7 @@ import tv.lumen.player.PlayerState
 import tv.lumen.player.QualityOption
 import java.util.UUID
 import tv.lumen.core.common.CommandLog
+import tv.lumen.core.model.ResumePolicy
 
 /**
  * Реализация [PlayerController] на Media3 ExoPlayer (SPEC 5). Живёт столько же, сколько экран плеера:
@@ -71,6 +72,17 @@ internal class ExoPlayerController(
                 .build(),
             true,
         )
+        .apply {
+            // Короткие ролики: старт после 0,5 с в буфере (а не 1 с) и запас 15 с вместо 50 —
+            // быстрее начинается и меньше занимает памяти и сети на слабых приставках
+            if (prefs.shortBuffer) {
+                setLoadControl(
+                    androidx.media3.exoplayer.DefaultLoadControl.Builder()
+                        .setBufferDurationsMs(SHORT_MIN_BUFFER_MS, SHORT_MAX_BUFFER_MS, SHORT_START_BUFFER_MS, SHORT_REBUFFER_MS)
+                        .build(),
+                )
+            }
+        }
         .build()
         .apply { playWhenReady = true }
 
@@ -165,10 +177,15 @@ internal class ExoPlayerController(
             }
 
             override fun onPlayerError(error: PlaybackException) = handleError(error)
+
+            override fun onRenderedFirstFrame() {
+                _state.update { it.copy(firstFrameRendered = true) }
+            }
         })
     }
 
     override fun load(videoId: String, startPositionMs: Long, playlistId: String?, audioOnly: Boolean) {
+        savePosition() // прошлое видео (перелистнули в Shorts, похожее вместо текущего) — его позиция в историю
         details = null
         this.audioOnly = audioOnly
         requestedHeight = null
@@ -267,10 +284,20 @@ internal class ExoPlayerController(
                 is AppResult.Success -> {
                     details = result.value
                     observeSubscription(result.value)
-                    // Скорость, сохранённая для канала (SPEC 6.4)
-                    if (!forceRefresh) result.value.video.channelId?.let { library.channelSpeed(it) }?.let(::setSpeed)
-                    // Продолжение с сохранённой позиции, если просмотрено 5–95% (SPEC 5.6)
-                    val start = if (resume && !result.value.video.isLive) library.resumePosition(videoId) ?: 0 else positionMs
+                    val video = result.value.video
+                    // Скорость, сохранённая для канала (SPEC 6.4) — не задерживая старт: чтение БД бывает долгим,
+                    // пока база занята записью истории
+                    val channelId = video.channelId
+                    if (!forceRefresh && channelId != null) {
+                        scope.launch { library.channelSpeed(channelId)?.let { if (details?.video?.id == videoId) setSpeed(it) } }
+                    }
+                    // Продолжение с сохранённой позиции (SPEC 5.6). Видео короче 10 минут всегда с начала —
+                    // для них в базу даже не заглядываем (Shorts, песни открываются без задержки)
+                    val start = when {
+                        !resume || video.isLive -> positionMs
+                        video.durationSec in 1 until ResumePolicy.MIN_DURATION_MS / 1000 -> 0L
+                        else -> library.resumePosition(videoId) ?: 0
+                    }
                     prepare(result.value, start)
                 }
             }
@@ -297,7 +324,7 @@ internal class ExoPlayerController(
 
     /** Позиция в БД каждые 5 с во время воспроизведения (SPEC 5.6). */
     private fun startSaving() {
-        if (saveJob?.isActive == true) return
+        if (!prefs.periodicSave || saveJob?.isActive == true) return
         saveJob = scope.launch {
             while (isActive && exo.isPlaying) {
                 delay(SAVE_EVERY_MS)
@@ -551,12 +578,20 @@ internal class ExoPlayerController(
         }
     }
 
+    override fun preload(videoId: String) {
+        scope.launch {
+            val d = (repository.videoDetails(videoId) as? AppResult.Success)?.value ?: return@launch
+            val selection = selector.select(d.streams, prefs, null, null, false)
+            if (selection is Selection.Separate) sources.warm(videoId, selection.video, selection.audio)
+        }
+    }
+
     override fun stopForExit() {
         savePosition() // позиция читается до остановки
         tickerJob?.cancel()
-        exo.pause()
-        exo.clearVideoSurface()
-        exo.stop() // декодеры освобождаются в фоновом потоке плеера, пока идёт анимация выхода
+        // Только stop: звук стихает сразу, декодеры освобождаются в потоке плеера. Поверхность не трогаем —
+        // её отвязка ждёт декодер и блокирует главный поток; после stop она отвяжется сама и быстро.
+        exo.stop()
     }
 
     override fun release() {
@@ -573,6 +608,10 @@ internal class ExoPlayerController(
 
     private companion object {
         const val MAX_RETRIES = 2
+        const val SHORT_MIN_BUFFER_MS = 5_000
+        const val SHORT_MAX_BUFFER_MS = 15_000
+        const val SHORT_START_BUFFER_MS = 500
+        const val SHORT_REBUFFER_MS = 1_000
         const val TICK_MS = 500L
         const val SAVE_EVERY_MS = 5_000L
         const val SKIPPED_NOTICE_MS = 3_000L

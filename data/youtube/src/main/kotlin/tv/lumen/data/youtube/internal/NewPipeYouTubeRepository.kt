@@ -50,6 +50,11 @@ import tv.lumen.data.youtube.YouTubeRepository
 import java.time.Instant
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -68,7 +73,7 @@ internal class NewPipeYouTubeRepository @Inject constructor(
 
     private class CachedVideo(val details: VideoDetails, val raw: StreamInfo)
 
-    private suspend fun <T> call(block: () -> T): AppResult<T> = extract(io) {
+    private suspend fun <T> call(block: suspend () -> T): AppResult<T> = extract(io) {
         YouTubeInitializer.ensureInitialized(client)
         block()
     }
@@ -113,6 +118,32 @@ internal class NewPipeYouTubeRepository @Inject constructor(
     }
 
     private val musicCache = TimedCache<String, List<Video>>(ttlMillis = 30 * 60 * 1000L, maxSize = 4)
+
+    /**
+     * Несколько поисков видео параллельно. Без runBlocking: если экран закрыли и корутину отменили,
+     * ещё не начатые запросы не запускаются, а идущие прерываются — процессор не занят ненужной работой.
+     */
+    private suspend fun searchVideosParallel(queries: List<String>): List<List<SearchItem>> = coroutineScope {
+        queries.map { query ->
+            async(io) {
+                try {
+                    runInterruptible {
+                        val handler = youtube.searchQHFactory.fromQuery(query, listOf(searchFilter(SearchFilter.VIDEOS)), "")
+                        SearchInfo.getInfo(youtube, handler).relatedItems.mapNotNull(Mappers::searchItem)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    emptyList()
+                }
+            }
+        }.awaitAll()
+    }
+
+    // «Популярное в регионе»: готовый список на полчаса, а одновременные запросы ждут один общий
+    // (раньше «Главная» при запуске и после каждого возврата из плеера заново делала 5–8 поисков)
+    private val regionalCache = TimedCache<String, List<Video>>(ttlMillis = 30 * 60 * 1000L, maxSize = 4)
+    private val regionalLock = Mutex()
     private val noMusicChart: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     /**
@@ -120,7 +151,7 @@ internal class NewPipeYouTubeRepository @Inject constructor(
      * интерфейса), найденные несколькими запросами и отсортированные по [trendScore] — чем больше
      * просмотров и чем свежее выпуск, тем выше.
      */
-    private fun musicSearchFallback(): List<Video> {
+    private suspend fun musicSearchFallback(): List<Video> {
         val country = NewPipe.getPreferredContentCountry().countryCode.ifBlank { "US" }
         val language = RegionLanguages.languageFor(country)
         val year = java.time.Year.now().value
@@ -138,16 +169,7 @@ internal class NewPipeYouTubeRepository @Inject constructor(
             }
         }
         // Запросы параллельно: раньше 5–8 поисков шли по очереди, и список ждал их все подряд
-        val found = kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
-            queries.map { query ->
-                async {
-                    runCatching {
-                        val handler = youtube.searchQHFactory.fromQuery(query, listOf(searchFilter(SearchFilter.VIDEOS)), "")
-                        SearchInfo.getInfo(youtube, handler).relatedItems.mapNotNull(Mappers::searchItem)
-                    }.getOrNull().orEmpty()
-                }
-            }.awaitAll()
-        }
+        val found = searchVideosParallel(queries)
         val videos = LinkedHashMap<String, Video>()
         for (item in found.flatten()) {
             val v = (item as? SearchItem.VideoItem)?.video ?: continue
@@ -164,16 +186,7 @@ internal class NewPipeYouTubeRepository @Inject constructor(
         if (chart.size >= MIN_TRAILERS) return@call chart
         // Чарт страны короткий или его нет (в Азербайджане там 3 видео): добираем поиском трейлеров на языке региона
         val country = NewPipe.getPreferredContentCountry().countryCode.ifBlank { "US" }
-        val found = kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
-            trailerQueries(RegionLanguages.languageFor(country)).map { query ->
-                async {
-                    runCatching {
-                        val handler = youtube.searchQHFactory.fromQuery(query, listOf(searchFilter(SearchFilter.VIDEOS)), "")
-                        SearchInfo.getInfo(youtube, handler).relatedItems.mapNotNull(Mappers::searchItem)
-                    }.getOrNull().orEmpty()
-                }
-            }.awaitAll()
-        }
+        val found = searchVideosParallel(trailerQueries(RegionLanguages.languageFor(country)))
         val videos = LinkedHashMap<String, Video>()
         chart.forEach { videos.putIfAbsent(it.id, it) }
         for (item in found.flatten()) {
@@ -201,19 +214,18 @@ internal class NewPipeYouTubeRepository @Inject constructor(
      */
     override suspend fun regionalPopular(): AppResult<List<Video>> = call {
         val country = NewPipe.getPreferredContentCountry().countryCode.ifBlank { "US" }
+        val key = "$country/${NewPipe.getPreferredLocalization().languageCode}"
+        regionalCache.get(key)?.let { return@call it }
+        regionalLock.withLock {
+            regionalCache.get(key) ?: loadRegionalPopular(country).also { regionalCache.put(key, it) }
+        }
+    }
+
+    private suspend fun loadRegionalPopular(country: String): List<Video> {
         val language = RegionLanguages.languageFor(country)
         val collected = LinkedHashMap<String, Video>()
         // Запросы идут параллельно: так список готов за время одного запроса, а не пяти
-        val found = kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
-            regionalQueries(country).map { query ->
-                async {
-                    runCatching {
-                        val handler = youtube.searchQHFactory.fromQuery(query, listOf(searchFilter(SearchFilter.VIDEOS)), "")
-                        SearchInfo.getInfo(youtube, handler).relatedItems.mapNotNull(Mappers::searchItem)
-                    }.getOrNull().orEmpty()
-                }
-            }.awaitAll()
-        }
+        val found = searchVideosParallel(regionalQueries(country))
         for (item in found.flatten()) {
             val video = (item as? SearchItem.VideoItem)?.video ?: continue
             if (!video.isLive && !video.isShort && video.durationSec >= 60 && titleFitsRegion(video.title, language)) {
@@ -231,7 +243,7 @@ internal class NewPipeYouTubeRepository @Inject constructor(
         }
         if (collected.isEmpty()) throw ExtractionException("Нет популярного для региона $country")
         val now = Instant.now()
-        collected.values.sortedByDescending { trendScore(it, now) }
+        return collected.values.sortedByDescending { trendScore(it, now) }
     }
 
     override suspend fun search(query: String, filter: SearchFilter, page: PageToken?) = call {

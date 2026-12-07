@@ -615,11 +615,13 @@ private fun menuLabel(item: MenuItem): String = stringResource(
     when (item) {
         MenuItem.SEARCH -> R.string.settings_menu_search
         MenuItem.HOME -> R.string.settings_menu_home
+        MenuItem.SHORTS -> R.string.settings_menu_shorts
         MenuItem.MUSIC -> R.string.settings_menu_music
         MenuItem.CINEMA -> R.string.settings_menu_cinema
         MenuItem.EXPLORE -> R.string.settings_menu_explore
         MenuItem.KIDS -> R.string.settings_menu_kids
         MenuItem.LIBRARY -> R.string.settings_menu_library
+        MenuItem.HISTORY -> R.string.settings_menu_history
     },
 )
 /** Ввод имени профиля: [id] = null — создание нового. */

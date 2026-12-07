@@ -24,4 +24,6 @@
     <string name="menu_explore">Обзор</string>
     <string name="menu_kids">Детское</string>
     <string name="menu_library">Библиотека</string>
+    <string name="menu_shorts">Shorts</string>
+    <string name="menu_history">История</string>
 </resources>

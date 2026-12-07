@@ -62,6 +62,8 @@ import tv.lumen.app.navigation.Cinema
 import tv.lumen.app.navigation.Explore
 import tv.lumen.app.navigation.Kids
 import tv.lumen.app.navigation.Library
+import tv.lumen.app.navigation.History
+import tv.lumen.app.navigation.Shorts
 import tv.lumen.app.navigation.Music
 import tv.lumen.app.navigation.Playlist
 import tv.lumen.app.navigation.Search
@@ -75,6 +77,8 @@ import tv.lumen.app.navigation.Watch
 import tv.lumen.feature.channel.ChannelRoute
 import tv.lumen.feature.home.HomeRoute
 import tv.lumen.feature.library.LibraryRoute
+import tv.lumen.feature.library.HistoryRoute
+import tv.lumen.feature.watch.ShortsRoute
 import tv.lumen.feature.playlist.PlaylistRoute
 import tv.lumen.feature.catalog.CinemaRoute
 import tv.lumen.feature.catalog.ExploreRoute
@@ -109,6 +113,7 @@ fun LumenApp(
     var showExitDialog by remember { mutableStateOf(false) }
     val drawerFocus = remember { TopLevelDestination.entries.associateWith { FocusRequester() } }
     val contentFocus = remember { FocusRequester() }
+    val backOverride = remember { tv.lumen.core.designsystem.component.BackOverride() }
 
     fun openVideo(id: String, playlistId: String? = null, audioOnly: Boolean = false) =
         navController.navigate(Watch(videoId = id, playlistId = playlistId, audioOnly = audioOnly))
@@ -137,12 +142,18 @@ fun LumenApp(
         LocalChannelAvatarResolver provides appViewModel.channelAvatars,
         LocalQueueActions provides appViewModel.queueActions,
         tv.lumen.core.designsystem.component.LocalMenuExtras provides appViewModel.menuExtras,
+        tv.lumen.core.designsystem.component.LocalBackOverride provides backOverride,
     ) {
     Box(
         modifier = Modifier
             .fillMaxSize()
             .onPreviewKeyEvent { event ->
                 if (event.key != Key.Back || isWatching || showExitDialog) return@onPreviewKeyEvent false
+                // Открыта панель поверх экрана (комментарии в Shorts) — Back закрывает её
+                backOverride.handler?.let { close ->
+                    if (event.type == KeyEventType.KeyUp) close()
+                    return@onPreviewKeyEvent true
+                }
                 if (event.type == KeyEventType.KeyUp) onBack()
                 true
             },
@@ -185,6 +196,8 @@ fun LumenApp(
                 composable<Explore> { ExploreRoute(onOpenVideo = { openVideo(it) }, onOpenChannel = ::openChannel) }
                 composable<Kids> { KidsRoute(onOpenVideo = { openVideo(it) }, onOpenChannel = ::openChannel) }
                 composable<Library> { LibraryRoute(onOpenVideo = { openVideo(it) }, onOpenChannel = ::openChannel) }
+                composable<Shorts> { ShortsRoute(onOpenChannel = ::openChannel) }
+                composable<History> { HistoryRoute(onOpenVideo = { openVideo(it) }, onOpenChannel = ::openChannel) }
                 composable<Settings> {
                     SettingsRoute(
                         versionName = tv.lumen.app.BuildConfig.VERSION_NAME,
@@ -332,10 +345,10 @@ private fun SideMenu(
                 if (expanded) tv.lumen.app.R.drawable.logo_full else tv.lumen.app.R.drawable.logo_emblem,
             ),
             contentDescription = stringResource(tv.lumen.app.R.string.app_name),
-            modifier = Modifier.padding(start = 16.dp, top = 24.dp).height(if (expanded) 52.dp else 40.dp),
+            modifier = Modifier.padding(start = 16.dp, top = 16.dp).height(if (expanded) 52.dp else 40.dp),
         )
         Column(
-            modifier = Modifier.weight(1f).fillMaxWidth().padding(12.dp).selectableGroup(),
+            modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).selectableGroup(),
             verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
         ) {
             menu.forEach { item ->
@@ -374,7 +387,8 @@ private fun MenuEntry(
             pressedContentColor = LumenColors.TextPrimary,
         ),
         scale = androidx.tv.material3.ClickableSurfaceDefaults.scale(focusedScale = 1f),
-        modifier = modifier.fillMaxWidth().height(56.dp),
+        // 44 dp: все десять пунктов (с «Shorts» и «Историей») помещаются на экране 540 dp
+        modifier = modifier.fillMaxWidth().height(44.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxHeight().padding(horizontal = 16.dp),

@@ -23,6 +23,8 @@ import tv.lumen.core.model.VideoStream
 import tv.lumen.core.model.AudioStream
 import tv.lumen.data.youtube.YouTubeRepository
 import javax.inject.Inject
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 
 /**
  * Сборка MediaSource по SPEC 5.2. Все запросы идут через общий OkHttpClient.
@@ -51,13 +53,19 @@ internal class MediaSourceBuilder @Inject constructor(
         audio: AudioStream,
         subtitle: SubtitleTrack?,
     ): AppResult<MediaSource> {
-        val videoItem = when (val r = itemFor(videoId, video.id, video.url, video.delivery)) {
-            is AppResult.Failure -> return r
-            is AppResult.Success -> r.value
+        // Видео и звук параллельно: для DASH каждый манифест — отдельный запрос к YouTube
+        val (videoResult, audioResult) = kotlinx.coroutines.coroutineScope {
+            val v = async { itemFor(videoId, video.id, video.url, video.delivery) }
+            val a = async { itemFor(videoId, audio.id, audio.url, audio.delivery) }
+            v.await() to a.await()
         }
-        val audioItem = when (val r = itemFor(videoId, audio.id, audio.url, audio.delivery)) {
-            is AppResult.Failure -> return r
-            is AppResult.Success -> r.value
+        val videoItem = when (videoResult) {
+            is AppResult.Failure -> return videoResult
+            is AppResult.Success -> videoResult.value
+        }
+        val audioItem = when (audioResult) {
+            is AppResult.Failure -> return audioResult
+            is AppResult.Success -> audioResult.value
         }
         val videoSource = factory.createMediaSource(videoItem.withSubtitle(subtitle))
         val audioSource = factory.createMediaSource(audioItem)
@@ -84,16 +92,35 @@ internal class MediaSourceBuilder @Inject constructor(
         return factory.createMediaSource(item)
     }
 
+    // Готовые DASH-манифесты последних видео: заранее подготовленный ролик (Shorts) открывается без запроса
+    private val manifests = object : LinkedHashMap<String, MediaItem>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MediaItem>?) = size > MAX_MANIFESTS
+    }
+
+    /** Заранее собрать манифесты потоков (видео и звук), чтобы следующий ролик открылся без ожидания. */
+    suspend fun warm(videoId: String, video: VideoStream, audio: AudioStream) {
+        kotlinx.coroutines.coroutineScope {
+            launch { itemFor(videoId, video.id, video.url, video.delivery) }
+            launch { itemFor(videoId, audio.id, audio.url, audio.delivery) }
+        }
+    }
+
     private suspend fun itemFor(videoId: String, streamId: String, url: String, delivery: DeliveryMethod): AppResult<MediaItem> =
         when (delivery) {
-            DeliveryMethod.DASH -> when (val manifest = repository.dashManifest(videoId, streamId)) {
-                is AppResult.Failure -> manifest
-                is AppResult.Success -> AppResult.Success(
-                    MediaItem.Builder()
-                        .setUri(dataUri(manifest.value))
-                        .setMimeType(MimeTypes.APPLICATION_MPD)
-                        .build(),
-                )
+            DeliveryMethod.DASH -> {
+                val key = "$videoId/$streamId"
+                synchronized(manifests) { manifests[key] }?.let { AppResult.Success(it) }
+                    ?: when (val manifest = repository.dashManifest(videoId, streamId)) {
+                        is AppResult.Failure -> manifest
+                        is AppResult.Success -> {
+                            val item = MediaItem.Builder()
+                                .setUri(dataUri(manifest.value))
+                                .setMimeType(MimeTypes.APPLICATION_MPD)
+                                .build()
+                            synchronized(manifests) { manifests[key] = item }
+                            AppResult.Success(item)
+                        }
+                    }
             }
             else -> AppResult.Success(MediaItem.Builder().setUri(url).build())
         }
@@ -112,3 +139,5 @@ internal class MediaSourceBuilder @Inject constructor(
     private fun dataUri(xml: String): Uri =
         Uri.parse("data:application/dash+xml;base64," + Base64.encodeToString(xml.toByteArray(), Base64.NO_WRAP))
 }
+
+private const val MAX_MANIFESTS = 12

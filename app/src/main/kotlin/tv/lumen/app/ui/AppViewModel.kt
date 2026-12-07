@@ -109,10 +109,12 @@ class AppViewModel @Inject constructor(
     private fun MenuItem.toDestination() = when (this) {
         MenuItem.SEARCH -> TopLevelDestination.SEARCH
         MenuItem.HOME -> TopLevelDestination.HOME
+        MenuItem.SHORTS -> TopLevelDestination.SHORTS
         MenuItem.MUSIC -> TopLevelDestination.MUSIC
         MenuItem.CINEMA -> TopLevelDestination.CINEMA
         MenuItem.EXPLORE -> TopLevelDestination.EXPLORE
         MenuItem.KIDS -> TopLevelDestination.KIDS
         MenuItem.LIBRARY -> TopLevelDestination.LIBRARY
+        MenuItem.HISTORY -> TopLevelDestination.HISTORY
     }
 }

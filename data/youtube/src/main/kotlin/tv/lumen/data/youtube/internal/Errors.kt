@@ -55,7 +55,7 @@ private fun Throwable.unavailable(reason: UnavailableReason) = AppError.ContentU
  * Выполняет блокирующий вызов экстрактора на [io] и упаковывает результат.
  * Отмена корутины пробрасывается, всё остальное становится [AppResult.Failure].
  */
-internal suspend fun <T> extract(io: CoroutineDispatcher, block: () -> T): AppResult<T> =
+internal suspend fun <T> extract(io: CoroutineDispatcher, block: suspend () -> T): AppResult<T> =
     withContext(io) {
         try {
             AppResult.Success(block())
