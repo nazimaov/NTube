@@ -226,6 +226,7 @@ private fun SearchScreen(
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val suggestions by viewModel.suggestions.collectAsStateWithLifecycle()
     val results by viewModel.results.collectAsStateWithLifecycle()
+    val hidden by viewModel.hiddenByFilters.collectAsStateWithLifecycle()
     val subscribed by viewModel.actions.subscribedIds.collectAsStateWithLifecycle()
     val progress by viewModel.actions.progress.collectAsStateWithLifecycle()
     var menuFor by remember { mutableStateOf<Video?>(null) }
@@ -283,6 +284,7 @@ private fun SearchScreen(
                 when {
                     r.isLoading -> LoadingState()
                     r.error != null -> ErrorState(r.error!!, onRetry = viewModel::retry)
+                    r.items.isEmpty() && hidden > 0 -> EmptyState(stringResource(R.string.search_all_hidden, hidden))
                     r.items.isEmpty() -> EmptyState()
                     else -> PagedGrid(
                         items = r.items,

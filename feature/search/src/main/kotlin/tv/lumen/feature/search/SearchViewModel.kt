@@ -71,6 +71,11 @@ abstract class BaseSearchViewModel(
         r?.copy(items = r.items.filter(rules::allows))
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    /** Сколько найденного скрыли фильтры 6.4 (чтобы пустой экран не выглядел как «ничего нет»). */
+    val hiddenByFilters: StateFlow<Int> = combine(_results, filter.rules) { r, rules ->
+        r?.let { it.items.size - it.items.count(rules::allows) } ?: 0
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
     private var pager: Pager<SearchItem>? = null
     private var collectJob: Job? = null
 

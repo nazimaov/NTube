@@ -29,4 +29,5 @@
     <string name="music_artist_hint">Имя артиста</string>
     <string name="music_artist_add_typed">Добавить «%1$s»</string>
     <string name="music_artist_remove_hint">Удерживайте ОК на артисте, чтобы убрать его</string>
+    <string name="search_all_hidden">Найдено: %1$d, но всё скрыто вашими фильтрами (Shorts, просмотренное, слова и каналы). Проверьте «Настройки».</string>
 </resources>
