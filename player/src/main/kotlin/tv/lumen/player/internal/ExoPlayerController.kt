@@ -186,6 +186,9 @@ internal class ExoPlayerController(
 
     override fun load(videoId: String, startPositionMs: Long, playlistId: String?, audioOnly: Boolean) {
         savePosition() // прошлое видео (перелистнули в Shorts, похожее вместо текущего) — его позиция в историю
+        // Прошлый ролик замолкает сразу: пока новый загружается, его звук не должен продолжаться (Shorts)
+        exo.stop()
+        exo.clearMediaItems()
         details = null
         this.audioOnly = audioOnly
         requestedHeight = null

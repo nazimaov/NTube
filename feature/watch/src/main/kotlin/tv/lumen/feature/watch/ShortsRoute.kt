@@ -108,9 +108,10 @@ fun ShortsRoute(onOpenChannel: (String) -> Unit, modifier: Modifier = Modifier, 
     // Ролик звучит, только пока экран открыт и приложение на виду
     DisposableEffect(viewModel) {
         viewModel.resume()
-        onDispose { viewModel.pause() }
+        onDispose { viewModel.leave() }
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.pause() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.leave() }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.resume() }
     LaunchedEffect(state.items.isNotEmpty()) { runCatching { focus.requestFocus() } }
     // Обложки двух следующих роликов скачиваются заранее: при перелистывании сразу видна картинка, а не чёрный экран
     val context = LocalContext.current

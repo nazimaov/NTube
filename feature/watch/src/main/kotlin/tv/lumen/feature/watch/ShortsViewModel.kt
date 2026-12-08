@@ -164,8 +164,25 @@ class ShortsViewModel @Inject constructor(
     fun togglePlayPause() = controller.togglePlayPause()
 
     /** Экран снова виден (вернулись в раздел): продолжить ролик. */
+    private var wasAway = false
+
     fun resume() {
-        if (_state.value.current != null) controller.play()
+        val video = _state.value.current ?: return
+        if (wasAway) {
+            // Вернулись в раздел: поверхность видео пересоздана, а плеер стоял на паузе — на слабых ТВ получался чёрный экран.
+            // Включаем текущий ролик заново, он сразу показывает обложку и играет с начала.
+            wasAway = false
+            controller.load(video.id)
+            watchStall(video.id)
+        } else {
+            controller.play()
+        }
+    }
+
+    /** Ушли с раздела или свернули приложение. */
+    fun leave() {
+        wasAway = true
+        controller.pause()
     }
 
     /** Ушли с экрана (другой раздел, приложение свёрнуто): ролик не должен звучать в фоне. */
@@ -245,12 +262,28 @@ class ShortsViewModel @Inject constructor(
         _comments.value = null
     }
 
+    private var stallJob: kotlinx.coroutines.Job? = null
+
+    /** Если ролик не показал первый кадр за несколько секунд (на слабых ТВ видео иногда «залипает»), запускаем его заново. */
+    private fun watchStall(videoId: String) {
+        stallJob?.cancel()
+        stallJob = viewModelScope.launch {
+            repeat(STALL_RETRIES) {
+                kotlinx.coroutines.delay(STALL_TIMEOUT_MS)
+                val p = controller.state.value
+                if (p.videoId != videoId || p.firstFrameRendered) return@launch
+                controller.retry()
+            }
+        }
+    }
+
     private var prefetchJob: kotlinx.coroutines.Job? = null
 
     private fun play(index: Int) {
         val video = _state.value.items.getOrNull(index) ?: return
         _state.value = _state.value.copy(index = index)
         controller.load(video.id)
+        watchStall(video.id)
         // Два следующих ролика заранее, по одному (не отнимая процессор у текущего): данные лягут в кэш,
         // и пролистывание откроет их сразу
         val upcoming = _state.value.items.drop(index + 1).take(PREFETCH)
@@ -353,6 +386,8 @@ class ShortsViewModel @Inject constructor(
         const val PRELOAD_BEFORE_END = 12
         const val PREFETCH = 2
         const val PREFETCH_DELAY_MS = 1_500L
+        const val STALL_TIMEOUT_MS = 7_000L
+        const val STALL_RETRIES = 2
         const val MAX_MORE_ATTEMPTS = 3
         const val RELATED_SOURCES = 3
         const val MIN_FIRST = 8
