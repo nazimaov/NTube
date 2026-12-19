@@ -5,7 +5,7 @@ kotlin = "2.4.21"
 ksp = "2.3.14"
 
 # Данные YouTube — обновляется автосборкой (SPEC 10.7), имя ключа не менять
-newpipeExtractor = "v0.27.1"
+newpipeExtractor = "v0.27.2"
 
 # AndroidX / UI
 composeBom = "2026.09.00"
